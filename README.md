@@ -11,6 +11,7 @@ Ouvrir `index.html` dans un navigateur, avec une connexion internet.
 ## Fichiers
 
 - `index.html`, `style.css`, `carte.js` : la page, son style et son code (Leaflet 1.9.4)
+- `visite.js` : la visite guidée qui s'ouvre avec la page
 - `data/data.js` : toutes les données, chargées avec la page
 - `data/*.geojson` : les mêmes couches, pour un logiciel de cartographie
 

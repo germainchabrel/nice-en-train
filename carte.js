@@ -29,7 +29,7 @@ const hm = m => m < 60 ? Math.round(m) + ' min' : Math.floor(Math.round(m) / 60)
 const $ = s => document.querySelector(s);
 const insec = t => t.replace(/ ([?!:;»%€])/g, '\u00a0$1').replace(/« /g, '«\u00a0');   // espaces insécables
 const classe = (t, v) => t.find(c => v < c[0]);
-let sc = 'S2', onglet = 'pourquoi', vueHab = 'logements', vueTr = 'traces';
+let sc = 'S2', onglet = 'projet', vueHab = 'logements', vueTr = 'traces';
 
 /* ---------- 2. Carte et couches ---------- */
 const ign = (couche, format, cls) => L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=' + couche + '&STYLE=normal&TILEMATRIXSET=PM&FORMAT=' + format + '&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}', {maxZoom: 18, className: cls || '', attribution: '© IGN Géoplateforme, SNCF, INPN, Insee, contributeurs OpenStreetMap'});
@@ -56,20 +56,21 @@ const canvas = L.canvas({pane: 'pop'});
 couche.population = L.layerGroup(DATA.population.map(([x, y, n]) => L.rectangle([[y - .0045, x - .0062], [y + .0045, x + .0062]], {renderer: canvas, pane: 'pop', stroke: false, fillColor: classe(DENS, n)[1], fillOpacity: .78, interactive: false})));
 couche.iso = L.geoJSON(DATA.isochrones, {pane: 'iso', renderer: R.iso, filter: f => /Tourves|Les Arcs/.test(f.properties.gare) && f.properties.min === 30, style: f => ({color: /Tourves/.test(f.properties.gare) ? '#b2182b' : '#1d2126', weight: 2.5, fillOpacity: .04, dashArray: /Tourves/.test(f.properties.gare) ? '6 5' : null}), onEachFeature: (f, l) => l.bindPopup(`<b>${f.properties.gare}</b><br>${nb(f.properties.pop)} habitants à moins de ${f.properties.min} min en voiture`)});
 // Liaison aérienne Paris-Nice : simple arc, sans échelle de trajectoire réelle
-couche.avion = L.polyline(Array.from({length: 41}, (_, i) => { const t = i / 40; return [48.72 + (43.66 - 48.72) * t + .55 * Math.sin(Math.PI * t), 2.38 + (7.21 - 2.38) * t + .75 * Math.sin(Math.PI * t)]; }), {pane: 'lignes', renderer: R.lignes, color: '#b2182b', weight: 3, dashArray: '2 8', lineCap: 'round'}).bindPopup('<b>Avion Paris–Nice</b><br>2 704 212 passagers en 2025 (DGAC)');
+couche.avion = L.polyline(Array.from({length: 41}, (_, i) => { const t = i / 40; return [48.72 + (43.66 - 48.72) * t + .55 * Math.sin(Math.PI * t), 2.38 + (7.21 - 2.38) * t + .75 * Math.sin(Math.PI * t)]; }), {pane: 'lignes', renderer: R.lignes, color: '#b2182b', weight: 3, dashArray: '2 8', lineCap: 'round'}).bindPopup('<b>Avion Paris–Nice</b>');
 
-// Tracés : plein = voie neuve ; symbole de voie ferrée = rail existant réutilisé
+// Tracés : plein = voie neuve ; symbole de voie ferrée = rail modernisé ; gris = ligne actuelle, sans travaux
+const GRIS = '#4b5563', actuelle = f => f.properties.type === 'exploité';
 function tracer(id, mode) {
   const g = L.layerGroup(), d = {type: 'FeatureCollection', features: DATA.scenarios.features.filter(f => f.properties.sc === id)}, c = SC[id].coul, opt = {pane: 'traces', renderer: R.traces};
-  if (mode === 'fin') return g.addLayer(L.geoJSON(d, {...opt, interactive: false, style: {color: c, weight: 2.5, opacity: .75}}));
-  const coul = f => mode === 'vitesse' ? classe(VIT, f.properties.vitesse)[1] : c;
+  if (mode === 'fin') return g.addLayer(L.geoJSON(d, {...opt, interactive: false, style: f => actuelle(f) ? {color: GRIS, weight: 2} : {color: c, weight: 2.5, opacity: .75}}));
+  const coul = f => mode === 'vitesse' ? classe(VIT, f.properties.vitesse)[1] : actuelle(f) ? GRIS : c;
   g.addLayer(L.geoJSON(d, {...opt, interactive: false, style: {color: '#fff', weight: 11, opacity: .95}}));
-  g.addLayer(L.geoJSON(d, {...opt, style: f => ({color: coul(f), weight: f.properties.type === 'neuf' ? 6.5 : 6.5, lineCap: 'butt'}), onEachFeature: (f, l) => {
+  g.addLayer(L.geoJSON(d, {...opt, style: f => ({color: coul(f), weight: mode !== 'vitesse' && actuelle(f) ? 4 : 6.5, lineCap: 'butt'}), onEachFeature: (f, l) => {
     const p = f.properties;
-    l.bindPopup(`<b>${SC[id].nom}</b><br>${{neuf: 'Voie neuve', 'rail existant': 'Rail existant, modernisé', 'exploité': 'Ligne Marseille–Nice actuelle'}[p.type]}${p.ouvrage ? ' en ' + p.ouvrage + ' (estimation)' : ''}<br>Longueur : ${nb(p.km, 1)} km<br>Vitesse moyenne : ${p.vitesse} km/h`);
+    l.bindPopup(`<b>${SC[id].nom}</b><br>${{neuf: 'Voie neuve', 'rail existant': 'Rail existant, modernisé', 'exploité': 'Ligne Marseille–Nice actuelle, sans travaux'}[p.type]}${p.ouvrage ? ' en ' + p.ouvrage + ' (estimation)' : ''}<br>Longueur : ${nb(p.km, 1)} km<br>Vitesse moyenne : ${p.vitesse} km/h`);
   }}));
   if (mode !== 'vitesse') {
-    g.addLayer(L.geoJSON(d, {...opt, interactive: false, filter: f => f.properties.type !== 'neuf', style: {color: '#fff', weight: 3, dashArray: '9 9', lineCap: 'butt'}}));
+    g.addLayer(L.geoJSON(d, {...opt, interactive: false, filter: f => f.properties.type === 'rail existant', style: {color: '#fff', weight: 3, dashArray: '9 9', lineCap: 'butt'}}));
     g.addLayer(L.geoJSON(d, {...opt, interactive: false, filter: f => f.properties.ouvrage === 'tunnel', style: {color: '#1d2126', weight: 6.5, dashArray: '3 4', lineCap: 'butt'}}));
   }
   return g;
@@ -113,9 +114,9 @@ leg.addTo(carte);
 const lg = (t, c, w = 5, o = '') => `<div><svg width="30" height="12"><line x1="0" y1="6" x2="30" y2="6" stroke="${c}" stroke-width="${w}" ${o}/></svg>${t}</div>`;
 const rail = (t, c) => `<div><svg width="30" height="12"><line x1="0" y1="6" x2="30" y2="6" stroke="${c}" stroke-width="6.5"/><line x1="0" y1="6" x2="30" y2="6" stroke="#fff" stroke-width="3" stroke-dasharray="6 6"/></svg>${t}</div>`;
 const carre = (t, f, s = 'none', o = 1) => `<div><svg width="30" height="14"><rect x="1" y="1" width="28" height="12" fill="${f}" fill-opacity="${o}" stroke="${s}"/></svg>${t}</div>`;
-const legTrace = () => `<b>Tracé « ${SC[sc].nom} »</b>` + lg('Voie neuve', SC[sc].coul, 6.5) + rail('Rail existant réutilisé', SC[sc].coul) + lg('Tunnel (estimation)', '#1d2126', 6.5, 'stroke-dasharray="3 4"');
+const legTrace = () => `<b>Tracé « ${SC[sc].nom} »</b>` + lg('Voie neuve', SC[sc].coul, 6.5) + (sc === 'S3' ? '' : rail('Rail existant modernisé', SC[sc].coul)) + lg('Ligne actuelle, sans travaux', GRIS, 4) + (sc === 'S1' ? '' : lg('Tunnel (estimation)', '#1d2126', 6.5, 'stroke-dasharray="3 4"'));
 const LEG = {
-  pourquoi: () => '<b>Paris–Nice</b>' + lg('Avion (2,7 millions de passagers)', '#b2182b', 3, 'stroke-dasharray="1 7" stroke-linecap="round"') + lg('Voies ferrées', '#4b5563', 2) + lg('Maillon proposé', SC[sc].coul, 5),
+  projet: () => '<b>Paris–Nice</b>' + lg('Avion', '#b2182b', 3, 'stroke-dasharray="1 7" stroke-linecap="round"') + lg('Voies ferrées', '#4b5563', 2) + lg('Maillon proposé', SC[sc].coul, 5),
   traces: () => vueTr === 'courbes' ? '<b>Ancienne ligne, rayon des courbes</b>' + Object.values(COURBES).map(c => lg(c[1], c[0], 6)).join('') + lg(`Tracé « ${SC[sc].nom} »`, SC[sc].coul, 2.5) + lg('Autoroute A8', '#8b8f96', 3)
     : legTrace() + '<b>Autres lignes</b>' + Object.keys(SC).filter(k => k !== sc).map(k => lg(`Tracé « ${SC[k].nom} »`, SC[k].coul, 2.5)).join('') + lg('Voies ferrées actuelles', '#4b5563', 2) + lg('Ancienne ligne', '#4b5563', 2, 'stroke-dasharray="4 4"') + lg('Autoroute A8', '#8b8f96', 3),
   temps: () => '<b>Vitesse en km/h</b>' + VIT.map(v => lg(v[2], v[1], 5)).join(''),
@@ -165,18 +166,9 @@ const tab = (tetes, lignes) => `<table><thead><tr>${tetes.map((t, i) => `<th cla
 const troisCol = (titre, lignes) => tab([titre, ...Object.keys(SC).map(k => SC[k].nom)], lignes.map(([n, f, d = 1]) => [n, ...Object.keys(SC).map(k => { const v = f(DATA.impacts[k], k); return typeof v === 'number' ? nb(v, d) : v; })]));
 const som = o => o ? o.neuf + o.rail : 0;
 const ONGLETS = {
-  pourquoi: {titre: 'Pourquoi ?', html: () => `
-    <h2>Entre Paris et Nice, 2,7 millions de voyageurs ont pris l'avion en 2025</h2>
-    <p>C'est la première ligne aérienne intérieure au départ de Paris. En face, le meilleur train met 5 h 44 : il descend à Marseille, longe la côte par Toulon, puis remonte aux Arcs.</p>
-    <div class="chiffres">
-      <div><b>19 618</b><span>vols entre Paris et Nice en 2025, environ 54 par jour</span></div>
-      <div><b>5 h 44</b><span>meilleur temps actuel en train direct</span></div>
-      <div><b>${hm(T('Paris', 'Nice').S2)}</b><span>avec le tracé « Moderniser », arrêt à Aix Centre compris</span></div>
-      <div><b>19 min</b><span>de voiture entre le centre d'Aix et sa gare TGV, hors bouchons</span></div>
-    </div>
-    <p><b>Notre proposition.</b> Quitter la LGV avant la gare d'Aix TGV, entrer dans la vraie ville d'Aix, puis rejoindre Les Arcs en réutilisant l'ancienne ligne Carnoules–Gardanne.</p>
-    <p class="note">Carte réalisée au nom d'une association fictive d'habitants de la Côte d'Azur, « Azur en train ». Le point de vue est assumé : réduire l'avion, réutiliser le rail, faire vivre le centre du Var.</p>
-    <details><summary>Ce que ce projet ne fait pas</summary><p>Ces trains directs ne passent plus par Marseille ni par Toulon, qui seraient donc moins bien desservies vers Nice. Au-delà des Arcs, rien ne change : il faut toujours environ 1 h 10 pour atteindre Nice.</p></details>`},
+  projet: {titre: 'Projet', html: () => `
+    <h2>Notre proposition</h2>
+    <p>Quitter la LGV avant la gare d'Aix TGV, entrer dans la vraie ville d'Aix, puis rejoindre Les Arcs en réutilisant l'ancienne ligne Carnoules–Gardanne.</p>`},
   traces: {titre: 'Tracés', html: () => `
     <div class="bascule"><button type="button" data-tr="traces" aria-pressed="${vueTr === 'traces'}">Les trois tracés</button><button type="button" data-tr="courbes" aria-pressed="${vueTr === 'courbes'}">Les courbes de l'ancienne ligne</button></div>
     <h2>La moitié de la vieille ligne est trop sinueuse, l'autre moitié est une chance</h2>
@@ -184,10 +176,8 @@ const ONGLETS = {
     ${empile([['Moins de 500 m', DATA.courbes[1], COURBES[1][0], 1], ['500 à 800 m', DATA.courbes[2], COURBES[2][0]], ['800 à 1 200 m', DATA.courbes[3], COURBES[3][0]], ['Plus de 1 200 m', DATA.courbes[4], COURBES[4][0], 1]], 77.8)}
     <p class="note">Longueur en km par rayon de courbe, du plus serré au plus droit.</p>
     <h3>Ce qu'on garde, ce qu'on construit (km)</h3>
-    ${troisCol('', [['Voie neuve', d => d.km.total.neuf], ['Rail existant modernisé', d => d.km.total.rail], ['Ligne actuelle vers Nice', d => d.exploite], ['Tunnels estimés', d => d.tunnel], ['Viaducs et hauts remblais', d => d.viaduc]])}
-    <p><b>« Moderniser » rejoint la ligne Rognac–Aix</b>, qui entre directement en gare d'Aix Centre. Plus loin, il garde 25 km de l'ancienne ligne, là où elle est assez droite. Il retrouve la ligne de Nice avant Le Luc.</p>
-    <details><summary>Pourquoi un rayon de 800 m ?</summary><p>J'ai testé quatre valeurs. Plus le rayon est petit, plus on réutilise, mais plus le train est lent.</p>${tab(['Rayon minimal', 'Ancienne ligne gardée', 'LGV–Les Arcs'], [['600 m', '27,1 km', '44,5 min'], ['<b>800 m</b>', '<b>25,3 km</b>', '<b>43,0 min</b>'], ['1 000 m', '21,7 km', '42,0 min'], ['1 300 m', '18,5 km', '41,9 min']])}<p>Temps sans arrêt à Aix. À partir de 800 m, chaque kilomètre de rail abandonné fait gagner très peu de temps.</p></details>
-    <details><summary>Choix graphique</summary><p>Trait plein pour la voie neuve, symbole de voie ferrée pour le rail réutilisé : la forme montre la nature du tronçon, la couleur montre le scénario. Les courbes utilisent deux teintes opposées de part et d'autre du seuil de 800 m.</p></details>`},
+    ${troisCol('', [['Voie neuve', d => d.km.total.neuf], ['Rail existant modernisé', d => d.km.total.rail], ['Ligne actuelle, sans travaux', d => d.exploite], ['Tunnels estimés', d => d.tunnel], ['Viaducs et hauts remblais', d => d.viaduc]])}
+    <details><summary>Choix graphique</summary><p>Trait plein pour la voie neuve, symbole de voie ferrée pour le rail réutilisé, gris pour la ligne actuelle, sans travaux : la forme montre la nature du tronçon, la couleur montre le scénario. Les courbes utilisent deux teintes opposées de part et d'autre du seuil de 800 m.</p></details>`},
   temps: {titre: 'Temps', html: () => `
     <h2>« Moderniser » fait gagner ${Math.round(T('Paris', 'Nice').actuel - T('Paris', 'Nice').S2)} minutes entre Paris et Nice</h2>
     <label for="trajet" class="note">Choisir un trajet</label>
@@ -249,7 +239,7 @@ const ONGLETS = {
     <p class="note">Pour les données en ligne, la date est celle du téléchargement.</p>
     <details open><summary>Ce que j'ai calculé</summary><ul><li>Rayon des courbes de l'ancienne ligne, tous les 25 m.</li><li>Trois tracés qui suivent le rail ou l'A8, avec un rayon de courbe minimal.</li><li>Pour « Moderniser », chemin de moindre coût pour éloigner la voie neuve des maisons.</li><li>Vitesse du train : puissance, freinage et courbes, puis 5 % de marge.</li><li>Temps de trajet par analyse de réseau dans QGIS.</li><li>Croisement de chaque tracé avec la nature et les logements, tous les 100 m.</li></ul></details>
     <details><summary>Comment le coût est estimé</summary><p>Bas : LGV Tours–Bordeaux, 7,8 Md€ pour 302 km, soit 26 M€ par km, actualisé à 35. Haut : scénarios de RFF pour la LGV PACA en 2004, environ 30 M€ par km, actualisés à 54. Modernisation : environ 8,3 M€ par km en 2004, actualisés à 15. Actualisation avec l'index TP01 de l'Insee.</p></details>
-    <details><summary>Limites</summary><ul><li>Les tracés sont des propositions de principe, pas des plans de travaux.</li><li>Tunnels et viaducs sont estimés à partir du relief.</li><li>La capacité n'est pas étudiée : il faudrait vérifier qu'il reste de la place pour ces trains entre Les Arcs et Nice.</li><li>Le nombre de voyageurs futurs n'est pas prévu.</li></ul></details>
+    <details><summary>Limites</summary><ul><li>Les tracés sont des propositions de principe, pas des plans de travaux.</li><li>Tunnels et viaducs sont estimés à partir du relief.</li><li>La capacité n'est pas étudiée : il faudrait vérifier qu'il reste de la place pour ces trains sur la ligne actuelle, du Luc à Nice.</li><li>Le nombre de voyageurs futurs n'est pas prévu.</li></ul></details>
     <details><summary>Télécharger les données</summary><ul>${['scenarios', 'ancienne', 'vitesses', 'logements', 'pn', 'zps', 'zsc', 'znieff', 'pnr', 'isochrones', 'a8'].map(f => `<li><a href="data/${f}.geojson" download>${f}.geojson</a></li>`).join('')}</ul></details>`}
 };
 function co2() {
@@ -264,7 +254,7 @@ function afficher(recadrer) {
   dessins.forEach(l => carte.removeLayer(l));
   const autres = Object.keys(SC).filter(k => k !== sc), fins = autres.map(k => tracer(k, 'fin'));
   dessins = {
-    pourquoi: () => [couche.reseau, couche.avion, tracer(sc, 'fin')],
+    projet: () => [couche.reseau, couche.avion, tracer(sc, 'fin')],
     traces: () => vueTr === 'courbes' ? [couche.a8, couche.reseau, tracer(sc, 'fin'), couche.ancienne] : [couche.a8, couche.reseau, couche.ancienneFine, ...fins, tracer(sc)],
     temps: () => [couche.reseauV, couche.ancienneFine, tracer(sc, 'vitesse')],
     nature: () => [couche.pnr, couche.znieff, couche.zsc, couche.zps, ...fins, tracer(sc)],
@@ -274,7 +264,7 @@ function afficher(recadrer) {
   }[onglet]();
   dessins.forEach(l => l.addTo(carte));
   villes.addTo(carte);
-  const c = onglet === 'pourquoi' ? 'France' : onglet === 'traces' && vueTr === 'courbes' ? 'courbes' : 'zone';
+  const c = onglet === 'projet' ? 'France' : onglet === 'traces' && vueTr === 'courbes' ? 'courbes' : 'zone';
   if (recadrer && c !== cadre) { c === 'France' ? carte.fitBounds(FRANCE) : carte.fitBounds(c === 'courbes' ? couche.ancienne.getBounds() : ZONE(), innerWidth > 820 ? {paddingTopLeft: [275, 30], paddingBottomRight: [60, 30]} : {padding: [12, 12]}); cadre = c; }
   dessinerVilles();
   $('.legende .corps').innerHTML = LEG[onglet]();
@@ -302,9 +292,10 @@ function profil() {
   $('#profil-titre').textContent = `${SC[sc].nom} : de la LGV aux Arcs, ${nb(km)} km`;
   if (!$('#profil-info').dataset.fixe) $('#profil-info').textContent = 'Passe la souris sur le profil pour situer un point sur la carte.';
   const aire = 'M' + x(0) + ' ' + ya(0) + d.alt.map((a, i) => 'L' + x(i).toFixed(1) + ' ' + ya(a).toFixed(1)).join('') + 'L' + x(n - 1) + ' ' + ya(0) + 'Z';
-  const lig = (t, y) => 'M' + t.map((a, i) => x(i).toFixed(1) + ' ' + y(a).toFixed(1)).join('L');
+  const fin = d.f.findIndex(f => f & 256);                 // début de la ligne actuelle, sans travaux
+  const lig = (t, y, de = 0) => 'M' + t.map((a, i) => x(i + de).toFixed(1) + ' ' + y(a).toFixed(1)).join('L');
   const plages = (m, y, col) => { let o = '', i = 0; while (i < n) { if (d.f[i] & m) { let j = i; while (j < n && d.f[j] & m) j++; o += `<rect x="${x(i).toFixed(1)}" y="${y}" width="${Math.max(1.5, x(Math.min(n - 1, j)) - x(i)).toFixed(1)}" height="8" fill="${col}"/>`; i = j; } else i++; } return o; };
-  s.innerHTML = `<path d="${aire}" fill="#dfe3e7"/><path d="${lig(d.rail, ya)}" fill="none" stroke="${c}" stroke-width="2"/>
+  s.innerHTML = `<path d="${aire}" fill="#dfe3e7"/><path d="${lig(d.rail.slice(0, fin + 1), ya)}" fill="none" stroke="${c}" stroke-width="2"/><path d="${lig(d.rail.slice(fin), ya, fin)}" fill="none" stroke="${GRIS}" stroke-width="2"/>
     <text class="sec" x="0" y="20" font-size="12">Relief (m)</text><text class="sec" x="${g - 6}" y="${ya(400) + 4}" font-size="11" text-anchor="end">400</text><text class="sec" x="${g - 6}" y="${ya(0) + 2}" font-size="11" text-anchor="end">0</text>
     <line x1="${g}" x2="${w - 12}" y1="108" y2="108" stroke="#dfe3e7"/><path d="${lig(d.v, yv)}" fill="none" stroke="#1d2126" stroke-width="1.5"/>
     <text class="sec" x="0" y="98" font-size="12">km/h</text><text class="sec" x="${g - 6}" y="${yv(300) + 4}" font-size="11" text-anchor="end">300</text><text class="sec" x="${g - 6}" y="111" font-size="11" text-anchor="end">0</text>
@@ -315,7 +306,7 @@ function profil() {
     const i = Math.max(0, Math.min(n - 1, Math.round((e.clientX - s.getBoundingClientRect().left - g) / (w - g - 12) * (n - 1)))), f = d.f[i];
     const t = $('#trait'); t.setAttribute('x1', x(i)); t.setAttribute('x2', x(i)); t.setAttribute('visibility', 'visible');
     curseur.setLatLng([d.ll[i][1], d.ll[i][0]]).addTo(carte);
-    $('#profil-info').textContent = `Km ${nb(i * d.pas)} · altitude ${d.alt[i]} m · ${d.v[i]} km/h · ${f & 256 ? 'ligne actuelle' : f & 128 ? 'rail existant' : 'voie neuve'}${f & 32 ? ' en tunnel' : f & 64 ? ' en viaduc ou remblai' : ''}${f & 4 ? ' · Natura 2000' : ''}${f & 2 ? ' · vigne' : f & 1 ? ' · forêt' : ''}`;
+    $('#profil-info').textContent = `Km ${nb(i * d.pas)} · altitude ${d.alt[i]} m · ${d.v[i]} km/h · ${f & 256 ? 'ligne actuelle, sans travaux' : f & 128 ? 'rail existant' : 'voie neuve'}${f & 32 ? ' en tunnel' : f & 64 ? ' en viaduc ou remblai' : ''}${f & 4 ? ' · Natura 2000' : ''}${f & 2 ? ' · vigne' : f & 1 ? ' · forêt' : ''}`;
   };
   z.onpointerleave = () => { $('#trait').setAttribute('visibility', 'hidden'); carte.removeLayer(curseur); };
 }

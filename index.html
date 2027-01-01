@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nice en train</title>
+<meta name="description" content="Trois tracés pour relier la LGV Méditerranée à la Côte d'Azur par Aix-en-Provence">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="carte" aria-label="Carte du projet"></div>
+
+<aside id="panneau">
+  <header>
+    <h1>Nice en train, sans passer par l'aéroport</h1>
+    <p>Trois tracés pour relier la ligne à grande vitesse à la Côte d'Azur par Aix-en-Provence.</p>
+  </header>
+  <nav id="onglets" role="tablist" aria-label="Thèmes"></nav>
+  <div id="choix" role="radiogroup" aria-label="Scénario affiché"></div>
+  <main id="contenu"></main>
+</aside>
+
+<section id="profil" aria-label="Profil du tracé">
+  <div class="tete"><b id="profil-titre"></b><span id="profil-info"></span><button id="profil-bouton" type="button" aria-expanded="true">Masquer</button></div>
+  <svg id="profil-svg" role="img" aria-label="Relief, vitesse et milieux traversés le long du tracé"></svg>
+</section>
+
+<!-- Motif de hachures utilisé pour les zones Natura 2000 « habitats » -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <pattern id="hachures" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="#2c6e31" stroke-width="2.4"/></pattern>
+</defs></svg>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="data/data.js"></script>
+<script src="carte.js"></script>
+</body>
+</html>
